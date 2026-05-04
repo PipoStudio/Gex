@@ -1,0 +1,106 @@
+Aquí tienes el archivo `index.html` corregido con la ruta oficial del SDK y una validación de carga para evitar el error de referencia[cite: 3]:
+
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Checkout Seguro - Geekwavep</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; padding: 50px; background: #f4f7f6; }
+        .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 350px; }
+        input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #0070f3; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0051b3; }
+        .price { font-size: 1.5rem; text-align: center; color: #333; margin-bottom: 1rem; }
+        /* Espacio para los campos seguros de Wompi */
+        #wompi-element { margin: 10px 0; min-height: 100px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="price">Total: $3.00</div>
+    <form id="payment-form">
+        <input type="text" id="card-holder" placeholder="Nombre en la tarjeta" required>
+        
+        <!-- Contenedor donde se inyectarán los campos de tarjeta -->
+        <div id="wompi-element"></div>
+        
+        <button type="submit" id="pay-button">Pagar ahora</button>
+    </form>
+    <p id="message" style="margin-top: 1rem; text-align: center; font-weight: bold;"></p>
+</div>
+
+<!-- SDK Oficial de Wompi El Salvador -->
+<script src="https://scripts.wompi.sv/js/wompi.js"></script>
+
+<script>
+    // Usamos window.onload para asegurar que el SDK esté disponible globalmente
+    window.onload = function() {
+        if (typeof Wompi === 'undefined') {
+            document.getElementById('message').innerText = "Error: No se pudo cargar el SDK de pagos.";
+            return;
+        }
+
+        // Inicialización con App ID[cite: 3]
+        const wompi = new Wompi('6c3867c2-ff09-44a3-92cc-3c0dd9392990');
+
+        // Montar los campos de número, fecha y CVC
+        wompi.mount('#wompi-element');
+
+        document.getElementById('payment-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('pay-button');
+            const msg = document.getElementById('message');
+            
+            btn.disabled = true;
+            btn.innerText = "Procesando...";
+            msg.innerText = "";
+            msg.style.color = "black";
+
+            // 1. Generar Token seguro de tarjeta
+            const { token, error } = await wompi.createToken();
+
+            if (error) {
+                msg.style.color = "red";
+                msg.innerText = "Error tarjeta: " + error.message;
+                btn.disabled = false;
+                btn.innerText = "Pagar ahora";
+            } else {
+                // 2. Enviar a Netlify Function
+                try {
+                    const response = await fetch('/.netlify/functions/process-payment', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            token: token.id, 
+                            amount: 3.00 
+                        })
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.status === 'success') {
+                        msg.style.color = "green";
+                        msg.innerText = "¡Pago Exitoso!";
+                        btn.innerText = "Completado";
+                    } else {
+                        msg.style.color = "red";
+                        msg.innerText = "Error: " + (result.message?.error_description || "Transacción rechazada");
+                        btn.disabled = false;
+                        btn.innerText = "Reintentar";
+                    }
+                } catch (err) {
+                    msg.style.color = "red";
+                    msg.innerText = "Error de conexión con el servidor.";
+                    btn.disabled = false;
+                    btn.innerText = "Pagar ahora";
+                }
+            }
+        });
+    };
+</script>
+</body>
+</html>
+```
